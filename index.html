@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tone Trainer — Mandarin Tone Listening Game (Free Demo)</title>
+<meta name="description" content="A free browser game to train Mandarin tone listening. Hear the word, pick the right tones. Made by a Chinese teacher in Hangzhou for HSK learners.">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { font-family:-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif; background:#1d3557; color:#222; display:flex; justify-content:center; min-height:100vh; }
+  #app { width:100%; max-width:520px; min-height:100vh; background:#f7f5ef; display:flex; flex-direction:column; box-shadow:0 0 24px rgba(0,0,0,.35); }
+  header { background:#b03528; color:#fff; padding:16px; text-align:center; }
+  header h1 { font-size:24px; letter-spacing:.5px; }
+  header .sub { font-size:13px; opacity:.92; margin-top:4px; }
+  .stats { display:flex; gap:8px; margin-top:12px; }
+  .stat { flex:1; background:rgba(255,255,255,.16); border-radius:10px; text-align:center; padding:6px 2px; }
+  .stat b { display:block; font-size:18px; }
+  .stat span { font-size:11px; opacity:.9; }
+  main { flex:1; padding:20px 18px; display:flex; flex-direction:column; }
+  .levels { display:flex; gap:8px; margin-bottom:16px; }
+  .levels button { flex:1; padding:10px; border:2px solid #b03528; background:#fff; color:#b03528; border-radius:10px; font-size:14px; font-weight:600; cursor:pointer; }
+  .levels button.on { background:#b03528; color:#fff; }
+  .prompt { text-align:center; font-size:15px; color:#555; margin-bottom:8px; }
+  .word { text-align:center; font-size:64px; font-weight:700; letter-spacing:8px; margin:10px 0 2px; }
+  .meaning { text-align:center; font-size:15px; color:#777; min-height:22px; margin-bottom:14px; }
+  .playrow { display:flex; gap:10px; justify-content:center; margin-bottom:20px; }
+  .play { background:#1d3557; color:#fff; border:none; border-radius:999px; padding:14px 30px; font-size:17px; font-weight:600; cursor:pointer; }
+  .play:active { transform:scale(.97); }
+  .slow { background:#fff; color:#1d3557; border:2px solid #1d3557; border-radius:999px; padding:12px 20px; font-size:15px; font-weight:600; cursor:pointer; }
+  .options { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .opt { padding:18px 8px; font-size:24px; font-weight:600; background:#fff; border:2px solid #ddd; border-radius:14px; cursor:pointer; }
+  .opt:active { transform:scale(.98); }
+  .opt.right { background:#e3f4e5; border-color:#2e9e4f; color:#1c6b34; }
+  .opt.wrong { background:#fbe4e1; border-color:#c0392b; color:#922b21; }
+  .opt:disabled { cursor:default; opacity:.85; }
+  .feedback { text-align:center; font-size:16px; min-height:26px; margin:16px 0 8px; font-weight:600; }
+  .next { display:none; margin:6px auto 0; background:#b03528; color:#fff; border:none; border-radius:999px; padding:13px 38px; font-size:16px; font-weight:600; cursor:pointer; }
+  .progress { height:8px; background:#e5e0d5; border-radius:99px; overflow:hidden; margin-bottom:16px; }
+  .progress i { display:block; height:100%; background:#b03528; width:0; transition:width .3s; }
+  .done { text-align:center; padding:30px 10px; }
+  .done h2 { font-size:28px; margin-bottom:10px; }
+  .done p { font-size:16px; color:#555; margin-bottom:20px; line-height:1.6; }
+  footer { padding:16px 18px 22px; text-align:center; font-size:13px; color:#888; line-height:1.7; border-top:1px solid #e8e2d4; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🎧 Tone Trainer</h1>
+    <div class="sub">Hear the word. Pick the right tones.</div>
+    <div class="stats">
+      <div class="stat"><b id="score">0</b><span>SCORE</span></div>
+      <div class="stat"><b id="streak">0</b><span>STREAK 🔥</span></div>
+      <div class="stat"><b id="round">0/10</b><span>QUESTION</span></div>
+    </div>
+  </header>
+  <main>
+    <div class="levels">
+      <button id="lv1" class="on" onclick="setLevel(1)">Level 1 · Single syllables</button>
+      <button id="lv2" onclick="setLevel(2)">Level 2 · Words</button>
+    </div>
+    <div class="progress"><i id="bar"></i></div>
+    <div id="game">
+      <div class="prompt">Listen, then choose the correct pinyin:</div>
+      <div class="word" id="word">—</div>
+      <div class="meaning" id="meaning"></div>
+      <div class="playrow">
+        <button class="play" onclick="speak(0.85)">🔊 Play</button>
+        <button class="slow" onclick="speak(0.5)">🐢 Slow</button>
+      </div>
+      <div class="options" id="options"></div>
+      <div class="feedback" id="feedback"></div>
+      <button class="next" id="next" onclick="nextQ()">Next →</button>
+    </div>
+    <div id="done" class="done" style="display:none"></div>
+  </main>
+  <footer>
+    Free demo made by a Chinese teacher in Hangzhou 🇨🇳<br>
+    More games for HSK 3.0 learners are on the way —<br>
+    feedback very welcome!
+  </footer>
+</div>
+<script>
+// word: [characters, [[syllable, tone], ...], english]
+const LV1 = [
+  ["猫",[["mao",1]],"cat"],["狗",[["gou",3]],"dog"],["马",[["ma",3]],"horse"],
+  ["买",[["mai",3]],"to buy"],["卖",[["mai",4]],"to sell"],["汤",[["tang",1]],"soup"],
+  ["糖",[["tang",2]],"sugar"],["茶",[["cha",2]],"tea"],["书",[["shu",1]],"book"],
+  ["水",[["shui",3]],"water"],["饭",[["fan",4]],"rice / meal"],["人",[["ren",2]],"person"],
+  ["山",[["shan",1]],"mountain"],["雨",[["yu",3]],"rain"],["鱼",[["yu",2]],"fish"],
+  ["鸟",[["niao",3]],"bird"],["花",[["hua",1]],"flower"],["雪",[["xue",3]],"snow"],
+  ["月",[["yue",4]],"moon"],["风",[["feng",1]],"wind"],["手",[["shou",3]],"hand"],
+  ["口",[["kou",3]],"mouth"],["门",[["men",2]],"door"],["车",[["che",1]],"car"],
+  ["钱",[["qian",2]],"money"],["天",[["tian",1]],"sky / day"],["地",[["di",4]],"ground"],
+  ["心",[["xin",1]],"heart"],["笑",[["xiao",4]],"to laugh"],["哭",[["ku",1]],"to cry"]
+];
+const LV2 = [
+  ["中国",[["zhong",1],["guo",2]],"China"],["学生",[["xue",2],["sheng",1]],"student"],
+  ["老师",[["lao",3],["shi",1]],"teacher"],["朋友",[["peng",2],["you",0]],"friend"],
+  ["谢谢",[["xie",4],["xie",0]],"thank you"],["再见",[["zai",4],["jian",4]],"goodbye"],
+  ["明天",[["ming",2],["tian",1]],"tomorrow"],["昨天",[["zuo",2],["tian",1]],"yesterday"],
+  ["学校",[["xue",2],["xiao",4]],"school"],["医院",[["yi",1],["yuan",4]],"hospital"],
+  ["饭店",[["fan",4],["dian",4]],"restaurant"],["天气",[["tian",1],["qi",4]],"weather"],
+  ["喜欢",[["xi",3],["huan",0]],"to like"],["知道",[["zhi",1],["dao",0]],"to know"],
+  ["学习",[["xue",2],["xi",2]],"to study"],["工作",[["gong",1],["zuo",4]],"work"],
+  ["时间",[["shi",2],["jian",1]],"time"],["问题",[["wen",4],["ti",2]],"question"],
+  ["便宜",[["pian",2],["yi",0]],"cheap"],["漂亮",[["piao",4],["liang",0]],"beautiful"],
+  ["汉语",[["han",4],["yu",3]],"Chinese language"],["电脑",[["dian",4],["nao",3]],"computer"],
+  ["手机",[["shou",3],["ji",1]],"mobile phone"],["电影",[["dian",4],["ying",3]],"movie"],
+  ["音乐",[["yin",1],["yue",4]],"music"],["运动",[["yun",4],["dong",4]],"sport"],
+  ["健康",[["jian",4],["kang",1]],"health"],["快乐",[["kuai",4],["le",4]],"happy"],
+  ["努力",[["nu",3],["li",4]],"to work hard"],["成功",[["cheng",2],["gong",1]],"success"]
+];
+const MARKS = {a:"āáǎà",e:"ēéěè",i:"īíǐì",o:"ōóǒò",u:"ūúǔù",v:"ǖǘǚǜ"};
+function mark(syl, tone){
+  if(tone===0) return syl.replace("v","ü");
+  let idx = -1;
+  if(syl.includes("a")) idx = syl.indexOf("a");
+  else if(syl.includes("e")) idx = syl.indexOf("e");
+  else if(syl.includes("ou")) idx = syl.indexOf("o");
+  else { for(let i=syl.length-1;i>=0;i--){ if("aeiouv".includes(syl[i])){ idx=i; break; } } }
+  if(idx<0) return syl;
+  const ch = syl[idx];
+  return (syl.slice(0,idx) + MARKS[ch][tone-1] + syl.slice(idx+1)).replace("v","ü");
+}
+function pinyinOf(syls){ return syls.map(([s,t])=>mark(s,t)).join(""); }
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+let level = 1, queue = [], cur = null, score = 0, streak = 0, qNum = 0, answered = false;
+const TOTAL = 10;
+
+function setLevel(l){
+  level = l;
+  document.getElementById("lv1").classList.toggle("on", l===1);
+  document.getElementById("lv2").classList.toggle("on", l===2);
+  start();
+}
+function start(){
+  queue = shuffle([...(level===1?LV1:LV2)]).slice(0, TOTAL);
+  score = 0; streak = 0; qNum = 0;
+  document.getElementById("done").style.display = "none";
+  document.getElementById("game").style.display = "block";
+  updateStats(); nextQ();
+}
+function updateStats(){
+  document.getElementById("score").textContent = score;
+  document.getElementById("streak").textContent = streak;
+  document.getElementById("round").textContent = Math.min(qNum, TOTAL) + "/" + TOTAL;
+  document.getElementById("bar").style.width = (qNum/TOTAL*100) + "%";
+}
+function makeOptions(word){
+  const syls = word[1];
+  const correct = pinyinOf(syls);
+  const opts = new Set([correct]);
+  let guard = 0;
+  while(opts.size < 4 && guard++ < 200){
+    const mutated = syls.map(([s,t])=>{
+      if(Math.random() < 0.65){ let nt; do { nt = 1 + Math.floor(Math.random()*4); } while(nt === t); return [s, nt]; }
+      return [s, t];
+    });
+    opts.add(pinyinOf(mutated));
+  }
+  return shuffle([...opts]);
+}
+function nextQ(){
+  if(qNum >= TOTAL) return finish();
+  cur = queue[qNum]; qNum++; answered = false;
+  document.getElementById("word").textContent = cur[0];
+  document.getElementById("meaning").textContent = "";
+  document.getElementById("feedback").textContent = "";
+  document.getElementById("next").style.display = "none";
+  const box = document.getElementById("options");
+  box.innerHTML = "";
+  const correct = pinyinOf(cur[1]);
+  makeOptions(cur).forEach(opt=>{
+    const b = document.createElement("button");
+    b.className = "opt"; b.textContent = opt;
+    b.onclick = ()=>answer(b, opt, correct);
+    box.appendChild(b);
+  });
+  updateStats();
+  setTimeout(()=>speak(0.85), 350);
+}
+function answer(btn, opt, correct){
+  if(answered) return; answered = true;
+  const fb = document.getElementById("feedback");
+  document.querySelectorAll(".opt").forEach(b=>{
+    b.disabled = true;
+    if(b.textContent === correct) b.classList.add("right");
+  });
+  if(opt === correct){
+    streak++; score += 10 + Math.min(streak-1, 5) * 2;
+    fb.textContent = ["✅ Correct!","🎉 Nice ear!","✅ Exactly!","🔥 On fire!"][Math.floor(Math.random()*4)];
+    fb.style.color = "#1c6b34";
+  } else {
+    btn.classList.add("wrong"); streak = 0;
+    fb.textContent = "❌ It's " + correct + " — listen again:";
+    fb.style.color = "#922b21";
+    setTimeout(()=>speak(0.6), 500);
+  }
+  document.getElementById("meaning").textContent = cur[0] + "  " + correct + "  ·  " + cur[2];
+  document.getElementById("next").style.display = "block";
+  document.getElementById("next").textContent = qNum >= TOTAL ? "See result →" : "Next →";
+  updateStats();
+}
+function finish(){
+  document.getElementById("game").style.display = "none";
+  const d = document.getElementById("done");
+  const msg = score >= 110 ? "🏆 Tone master! Native speakers would be impressed."
+            : score >= 80 ? "🎉 Great ear! Tones are becoming natural for you."
+            : score >= 50 ? "💪 Good start! Tone pairs 2–3 are the classic trap — keep going."
+            : "🌱 Every master started here. Play again and trust your ear!";
+  d.innerHTML = "<h2>" + score + " points</h2><p>" + msg + "</p>" +
+    '<button class="play" onclick="start()">▶ Play again</button>';
+  d.style.display = "block";
+  document.getElementById("bar").style.width = "100%";
+}
+let zhVoice = null;
+function pickVoice(){
+  const vs = speechSynthesis.getVoices();
+  zhVoice = vs.find(v=>v.lang && v.lang.toLowerCase().startsWith("zh")) || null;
+}
+if("speechSynthesis" in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(rate){
+  if(!cur || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(cur[0]);
+  u.lang = "zh-CN"; u.rate = rate;
+  if(zhVoice) u.voice = zhVoice;
+  speechSynthesis.speak(u);
+}
+start();
+</script>
+</body>
+</html>
